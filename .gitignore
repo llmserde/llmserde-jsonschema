@@ -1,0 +1,9 @@
+/target/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+/release-resolved.json
+/scripts/__pycache__/

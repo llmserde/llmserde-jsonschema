@@ -1,0 +1,82 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+  pull_request:
+
+# llmserde-jsonschema is the root of the family dependency graph: it depends on
+# no other llmserde crate, so no sibling checkout is required.
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/ci-siblings.py --check-siblings
+      - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+      - run: cargo test --locked --all-features
+      - run: cargo clippy --locked --all-features --all-targets -- -D warnings
+      - run: cargo doc --locked --no-deps --all-features
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/ci-siblings.py --check-siblings
+      - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0
+        with:
+          toolchain: "1.88"
+      # MSRV is a promise to consumers, who resolve only normal dependencies.
+      - run: cargo build --locked --all-features
+
+  supply-chain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/ci-siblings.py --check-siblings
+      - uses: dtolnay/rust-toolchain@d1031067263f94b142dd6c0ce24c5eb9d02d52a0
+        with:
+          toolchain: stable
+      # Advisories, licence policy, and source policy. The family takes no
+      # copyleft dependency, which is part of what makes it safe to embed, so
+      # the licence allowlist is enforced rather than assumed.
+      - name: cargo-deny
+        uses: EmbarkStudios/cargo-deny-action@3c6349835b2b7b196a839186cb8b78e02f7b5f25 # v2
+        with:
+          # `--all-features` is a global flag on `cargo deny`, so it belongs in
+          # `command`, not `arguments`. Passing it after the subcommand fails
+          # with "unexpected argument".
+          command: --all-features check
+          arguments: ""
+
+  workflows:
+    name: Workflow files lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      # A workflow GitHub cannot parse is not a failing run -- it is declined,
+      # so every gate inside it silently stops existing. Loading the YAML is
+      # not enough to catch that: `${{ vars.SIBLING_REF || \'main\' }}` is a
+      # well-formed YAML document and a malformed GitHub expression, and it
+      # disabled CI across five of these repositories with nothing reporting
+      # it. actionlint checks the expression grammar and the `run:` scripts.
+      #
+      # `workflow-lint.yml` runs the same script from a separate file, so
+      # breaking either one leaves the other watching.
+      - run: .github/lint-workflows.sh
+      - name: Release plan validator regressions
+        run: python3 scripts/test_release.py

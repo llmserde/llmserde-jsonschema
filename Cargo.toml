@@ -1,0 +1,25 @@
+[package]
+name = "llmserde-jsonschema"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "JSON Schema generation helpers for llmserde structured outputs"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/llmserde/llmserde-jsonschema"
+documentation = "https://docs.rs/llmserde-jsonschema"
+readme = "README.md"
+keywords = ["llm", "schema", "json-schema", "schemars"]
+categories = ["encoding", "parser-implementations"]
+
+[workspace]
+
+[dependencies]
+schemars = "1"
+serde_json = "1"
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Differential testing: normalization is checked against a real JSON Schema
+# validator rather than against its own output.
+jsonschema = { version = "0.49", default-features = false }
