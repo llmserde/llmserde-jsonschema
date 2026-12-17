@@ -52,10 +52,10 @@ jobs:
           rustup toolchain install 1.88 --profile minimal
           cargo +1.88 build --locked --all-features
           cargo package --locked
-          mkdir -p packaged
-          tar -xzf "target/package/llmserde-jsonschema-${VERSION}.crate" -C packaged
-          cargo build --locked --all-features --manifest-path "packaged/llmserde-jsonschema-${VERSION}/Cargo.toml"
-          cargo test --locked --all-features --manifest-path "packaged/llmserde-jsonschema-${VERSION}/Cargo.toml"
+          packaged=$(mktemp -d "$RUNNER_TEMP/crate.XXXXXXXX")
+          tar -xzf "target/package/llmserde-jsonschema-${VERSION}.crate" -C "$packaged"
+          cargo build --locked --all-features --manifest-path "$packaged/llmserde-jsonschema-${VERSION}/Cargo.toml"
+          cargo test --locked --all-features --manifest-path "$packaged/llmserde-jsonschema-${VERSION}/Cargo.toml"
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
