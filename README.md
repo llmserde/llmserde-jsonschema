@@ -2,8 +2,8 @@
 
 Generate JSON Schema from Rust types and prepare schemas or explicitly scoped grammars for constrained model output. This crate works independently: no provider adapters, HTTP/TLS, sanitizer, account, or model endpoint is required.
 
-> **Public source for 0.1.0.** Build from this checkout. The crate has yet
-> to be published to crates.io. Follow the [release checklist](https://github.com/llmserde/llmserde/blob/main/docs/LAUNCH.md).
+> **Version 0.1.0.** Check [package availability](https://llmserde.org/launch.html)
+> for crates.io or build from the [source checkout](https://github.com/llmserde/llmserde-jsonschema).
 
 ```rust
 use llmserde_jsonschema::{gbnf_for, json_schema_for, normalize_for_constrained_output, GrammarMode};
