@@ -1,9 +1,35 @@
 # llmserde-jsonschema
 
-Generate JSON Schema from Rust types and prepare schemas or explicitly scoped grammars for constrained model output. This crate works independently: no provider adapters, HTTP/TLS, sanitizer, account, or model endpoint is required.
+LLMSerde parses untrusted LLM output into typed objects with an audit report.
 
-> **Version 0.1.0.** Check [package availability](https://llmserde.org/launch.html)
-> for crates.io or build from the [source checkout](https://github.com/llmserde/llmserde-jsonschema).
+Generate JSON Schema from Rust types and prepare schemas or grammars for constrained model output.
+
+## Install
+
+In a Rust project, add the [published crate](https://crates.io/crates/llmserde-jsonschema/0.1.0).
+
+```sh
+cargo add 'llmserde-jsonschema@=0.1.0'
+```
+
+Save this as `src/main.rs` and run `cargo run`.
+
+```rust
+use llmserde_jsonschema::json_schema_for;
+
+fn main() {
+    let schema = json_schema_for::<Vec<u8>>();
+    assert_eq!(schema["type"], "array");
+    assert_eq!(schema["items"]["type"], "integer");
+    println!("{schema}");
+}
+```
+
+[API documentation](https://docs.rs/llmserde-jsonschema/0.1.0/llmserde_jsonschema/) · [LLMSerde quickstarts](https://llmserde.org/getting-started.html)
+
+## Prepare a constrained schema
+
+For a custom type, run `cargo add schemars@1 --features derive`.
 
 ```rust
 use llmserde_jsonschema::{gbnf_for, json_schema_for, normalize_for_constrained_output, GrammarMode};
