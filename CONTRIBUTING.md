@@ -1,71 +1,54 @@
-# Contributing
+# Contributing to llmserde-jsonschema
 
-Thanks for considering a contribution.
+Clone just this repository. The crate has no dependencies on sibling projects,
+and all tests run locally without a provider account.
 
-## The family layout
-
-Each crate lives in its own repository under
-[llmserde](https://github.com/llmserde), and they depend on each other
-through sibling `path` dependencies. Clone them next to one another:
-
-```bash
-mkdir llmserde-family && cd llmserde-family
-for repo in llmserde llmserde-providers llmserde-jsonschema \
-            llmserde-typed llmserde-client llmserde-cli llmserde-bindings; do
-  git clone "https://github.com/llmserde/$repo.git"
-done
+```sh
+git clone https://github.com/llmserde/llmserde-jsonschema.git
+cd llmserde-jsonschema
+cargo test --locked --all-features
 ```
 
-CI reproduces this layout by checking out the siblings alongside the repo under
-test. A change spanning crates needs a PR per repository; link them to each
-other in the descriptions.
+Use current stable Rust for development. The library supports Rust 1.88.
+To check that minimum version, run `cargo +1.88 build --locked --all-features`
+with the 1.88 toolchain installed.
 
-## What CI enforces
+## Report an unexpected result
 
-Run these before opening a PR:
+Share a small synthetic schema, the crate version, the function you called and
+any custom budget or grammar mode. Include an instance that shows the difference
+between expected and observed behavior. Report suspected vulnerabilities
+[privately](SECURITY.md).
 
-```bash
-cargo test --all-features
-cargo clippy --all-features --all-targets -- -D warnings
+## Choose a regression test
+
+| If you change… | Add a case to… |
+| --- | --- |
+| Keywords, reference expansion, budgets or diagnostic pointers | [Schema tests](tests/schema_tests.rs) |
+| The set of instances a projected schema accepts | [Differential tests](tests/schema_differential_tests.rs) |
+| Grammar generation | [Executable grammar tests](tests/gbnf_executable_tests.rs) |
+
+For a projection, check the original and the projected schema against the same
+instances using the independent validator. For a grammar, supply both a complete
+input that must match and one that must fail. Include the expected issue code
+and JSON Pointer when a constraint changes or translation is refused.
+
+Preserve the distinction between exact and approximate translation. Bound
+work on untrusted schemas, including deeply nested values and repeated
+references. For a performance fix, test the growth in work or output size
+instead of relying on a timing threshold.
+
+## Before submitting
+
+```sh
 cargo fmt --all --check
-cargo doc --no-deps --all-features
-cargo build --all-features            # on the crate's MSRV toolchain
+cargo clippy --locked --all-features --all-targets -- -D warnings
+cargo doc --locked --no-deps --all-features
 ```
 
-`llmserde` additionally must pass `cargo test --no-default-features --all-targets`.
+Explain the behavior change and how your test reproduces it. Link related
+pull requests if a change spans repositories. See [governance](GOVERNANCE.md)
+for changes that need an RFC.
 
-## What we look for
-
-**Tests must be able to fail for the right reason.** An earlier audit found the
-suite green while real OpenAI, Gemini and Anthropic payloads were being rejected
-or silently stripped, because the fixtures encoded the implementation's
-assumptions instead of the vendors' contracts. Similarly, GBNF tests searched
-for substrings and so passed against a grammar that could not parse anything.
-
-Concretely:
-
-- Vendor behaviour is proven with payloads copied from vendor documentation, in
-  the providers repository's `tests/vendor_wire_contract_tests.rs` and the
-  conformance corpus it feeds. Do not derive a fixture from what the code
-  currently produces.
-- Assert structural properties, not substring presence.
-- A performance fix needs a test that pins the complexity class, not the
-  wall-clock time.
-
-**Untrusted input.** Model output and provider responses are attacker-
-influenceable. New parsing paths need bounds, and anything reachable from a
-parse must not panic. See `SECURITY.md` for the threat model.
-
-**Approximations are explicit.** Anything that guesses is opt-in, defaults to
-off, and is reported through the outcome type. Do not add silent recovery.
-
-## Commit messages
-
-Explain why the change is correct, not only what changed. If you are fixing a
-defect, state how it manifested — a reproduction in the message is worth more
-than a description.
-
-## Licence
-
-By contributing you agree that your contributions are dual-licensed under
-MIT OR Apache-2.0, matching the project.
+Contributions are dual-licensed under [MIT](LICENSE-MIT) or
+[Apache-2.0](LICENSE-APACHE).

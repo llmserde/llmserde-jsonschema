@@ -3,33 +3,43 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 //! # llmserde-jsonschema
 //!
-//! Standalone JSON Schema generation helpers for LLM structured outputs.
+//! Generate JSON Schema with [`schemars`], prepare a schema for constrained
+//! generation, or compile a GBNF grammar with [`gbnf_for`]. This crate runs
+//! locally and has no provider dependencies.
 //!
-//! This crate provides a thin ergonomic layer over [`schemars`] for generating
-//! JSON Schemas from Rust types. It is intentionally minimal: no provider
-//! adapters, no transport types, no sanitizer internals.
+//! ## Inspect a change to the required fields
 //!
-//! ## Quick start
+//! The original schema allows an absent `language`. The projection requires
+//! the key, though its value may still be null.
 //!
 //! ```rust
-//! use llmserde_jsonschema::json_schema_for;
+//! use llmserde_jsonschema::{
+//!     json_schema_for, normalize_for_constrained_output_with_report, NormalizeBudget,
+//! };
 //! use schemars::JsonSchema;
 //!
 //! #[derive(JsonSchema)]
-//! struct Sentiment {
-//!     label: String,
-//!     confidence: f64,
+//! #[allow(dead_code)] // Only the schema is needed here.
+//! struct Document {
+//!     tags: Vec<String>,
+//!     language: Option<String>,
 //! }
 //!
-//! // Generate a raw JSON Schema value
-//! let schema = json_schema_for::<Sentiment>();
-//! assert!(schema.is_object());
+//! fn main() {
+//!     let original = json_schema_for::<Document>();
+//!     let projection = normalize_for_constrained_output_with_report(
+//!         original.clone(),
+//!         NormalizeBudget::default(),
+//!     ).unwrap();
+//!     assert!(projection.issues.iter().any(|issue| issue.code == "required_set_changed"));
+//!     println!("Original required fields: {}", original["required"]);
+//!     println!("Projected required fields: {}", projection.schema["required"]);
+//! }
 //! ```
 //!
-//! For provider-facing structured output, prefer
-//! `llmserde_providers::schema::structured_output_for` together with
-//! `llmserde_providers::types::{ResponseFormat, JsonSchemaSpec}`.
-//! This crate does not define provider response-format wrappers.
+//! Validate returned instances against the original schema. The provider
+//! wrapper `llmserde_providers::schema::structured_output_for` uses the same
+//! approximation with the providers crate’s `schema` feature enabled.
 
 pub use schemars::JsonSchema;
 
@@ -59,16 +69,10 @@ pub fn json_schema_for<T: schemars::JsonSchema>() -> serde_json::Value {
 /// - `oneOf` becomes `anyOf` (exclusive alternatives become inclusive)
 /// - unsupported composition and metadata keywords are removed
 ///
-/// This is neither equivalence-preserving nor a schema validator: requiring
-/// properties strengthens constraints, while pruning composition weakens them.
-/// Provider support is not established by successful normalization. Conflicting
-/// reference siblings are refused instead of overwritten; general constraint
-/// intersection is not implemented.
-///
-/// The normalizer intentionally works on generic [`serde_json::Value`] schemas
-/// so it can be used for schemars output as well as graph-authored schemas.
-/// Post-hoc validation should still use the original authored schema; this API
-/// is for provider-facing constrained decoding.
+/// Requiring properties strengthens constraints, while pruning composition
+/// weakens them. A successful projection does not guarantee provider support.
+/// Conflicting reference siblings fail because general constraint intersection
+/// is unsupported. Validate generated instances against the original schema.
 pub fn normalize_for_constrained_output(schema: Value) -> Result<Value, NormalizeError> {
     normalize_for_constrained_output_with(schema, NormalizeBudget::default())
 }
@@ -261,24 +265,13 @@ pub use grammar_report::{
 
 /// Normalize a schema for provider constrained output and report observed changes.
 ///
-/// This runs the same approximation as [`normalize_for_constrained_output_with`]
-/// and then reports the structural diff between the original schema and the
-/// normalized projection — exactly the input-schema evidence that
-/// [`gbnf_for`] reports for [`GrammarMode::Approximate`], reusing the same
-/// [`GrammarIssue`] vocabulary (`scope`, RFC 6901 `pointer`, stable `code` and
-/// local `effect`) even though no grammar is compiled and no
-/// compiler-omission (`GrammarIssueScope::NormalizedSchema`) issue is ever
-/// produced here.
-/// Reference expansion is summarized at `$ref`; changes inside an expanded
-/// subtree are not exhaustively itemized. This structural diff is not a
-/// reference-aware semantic comparison of the two schemas.
+/// Uses [`normalize_for_constrained_output_with`] and reports the same
+/// [`GrammarIssueScope::InputSchema`] changes as [`GrammarMode::Approximate`]
+/// without compiling a grammar. A `reference_expanded` issue summarizes
+/// replacement at `$ref` and may omit changes within the expanded subtree.
 ///
-/// This is not validation. Normalization can admit instances the original
-/// schema rejects — for example converting `oneOf` to `anyOf` or pruning
-/// composition — and reject instances the original schema permits, by
-/// sealing objects and requiring every declared property. Keep the original
-/// schema for instance validation separately when its full constraints
-/// matter.
+/// A projection can admit or exclude instances differently from the input.
+/// Keep the original schema for validation.
 pub fn normalize_for_constrained_output_with_report(
     schema: Value,
     budget: NormalizeBudget,
@@ -300,15 +293,8 @@ pub fn normalize_for_constrained_output_with_report(
     })
 }
 
-/// Normalized schema together with the projection issues observed while
-/// producing it.
-///
-/// `issues` shares [`GrammarIssue`]'s vocabulary with [`GrammarOutput::issues`]
-/// filtered to [`GrammarIssueScope::InputSchema`]: this report never includes
-/// [`GrammarIssueScope::NormalizedSchema`] compiler-omission entries, because
-/// no grammar compiler runs here. This report is not a validator: the
-/// original schema must be kept for instance validation when its full
-/// constraints matter.
+/// A constrained schema and the changes observed during normalization.
+/// All issues refer to the original schema.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct NormalizedSchema {
@@ -743,13 +729,8 @@ impl ConstrainedOutputNormalizer {
             object.entry("anyOf".to_string()).or_insert(one_of);
         }
 
-        // Recurse only into positions that actually hold schemas. The previous
-        // implementation walked every nested object, which meant the
-        // `properties` name map and the instance values under `const`,
-        // `default`, `enum` and `examples` were all treated as schemas. A type
-        // with a field named `title` or `default` had that field deleted, and
-        // `required`/`additionalProperties` were injected into the property-name
-        // map — producing an invalid or silently different schema.
+        // A property named "title" is a field, even though "title" is a
+        // schema keyword. Values under const, enum and examples are data.
         let keys: Vec<String> = object.keys().cloned().collect();
         for key in keys {
             let role = keyword_role(&key);
@@ -1039,15 +1020,8 @@ mod tests {
         super::gbnf_for(schema, GrammarMode::Approximate).map(|output| output.grammar)
     }
 
-    // --- schema normalization must not treat instance data as schemas
-    //     (audit stop-ship #4) ---
-
     #[test]
     fn property_names_colliding_with_keywords_survive_normalization() {
-        // A Rust type with fields named `title`, `default` or `properties` is
-        // entirely ordinary. Walking the `properties` map as if it were a
-        // schema deleted those fields and injected `required` /
-        // `additionalProperties` into the name map.
         let schema = serde_json::json!({
             "type": "object",
             "properties": {
@@ -1131,8 +1105,6 @@ mod tests {
             serde_json::json!(false)
         );
     }
-
-    // --- GBNF union/precedence defects (audit stop-ship #5) ---
 
     /// Returns the body of the named rule from a generated grammar.
     fn rule_body<'a>(grammar: &'a str, name: &str) -> &'a str {

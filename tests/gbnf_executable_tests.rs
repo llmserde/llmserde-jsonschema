@@ -1,14 +1,6 @@
-//! Executable GBNF validation.
-//!
-//! The audit's point about the grammar compiler was not only that it emitted
-//! bad grammars, but that the tests could not tell: they searched for
-//! substrings, so a grammar that could not parse anything still passed.
-//!
-//! This module implements a small GBNF interpreter and *runs* the generated
-//! grammars against inputs that must be accepted and inputs that must be
-//! rejected. It covers the subset the compiler emits — literals, char classes,
-//! sequences, alternation, groups, `*`, `+`, `?` and rule references — which is
-//! enough to catch precedence, grouping and unreachable-branch defects.
+//! Exercise generated grammars with a small GBNF interpreter. Matching
+//! complete inputs checks alternation, grouping and reachability, including
+//! branches that could otherwise accept a truncated object.
 
 use llmserde_jsonschema::{
     gbnf_for as compile_with_mode, json_schema_for, normalize_for_constrained_output,
@@ -16,9 +8,7 @@ use llmserde_jsonschema::{
 use schemars::JsonSchema;
 use std::collections::HashMap;
 
-// ---------------------------------------------------------------------------
 // GBNF grammar model
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone)]
 enum Node {
@@ -148,9 +138,7 @@ impl Grammar {
     }
 }
 
-// ---------------------------------------------------------------------------
 // Parser for the GBNF subset the compiler emits
-// ---------------------------------------------------------------------------
 
 struct Parser<'a> {
     chars: Vec<char>,
@@ -360,9 +348,7 @@ fn parse_grammar(source: &str) -> Grammar {
     Grammar { rules }
 }
 
-// ---------------------------------------------------------------------------
 // Grammars are executed, not inspected
-// ---------------------------------------------------------------------------
 
 // Variants/fields drive the derived schema shape; neither type is constructed.
 #[derive(JsonSchema)]
@@ -384,7 +370,7 @@ fn grammar_for<T: JsonSchema>() -> Grammar {
     parse_grammar(&gbnf_for(&schema).expect("compiles"))
 }
 
-/// The defect the audit found: an ungrouped alternation inside an object rule
+/// An ungrouped alternation inside an object rule
 /// made the grammar accept `{"note":"x","status":"Ready"` with no closing
 /// brace, and `"Busy" }` with no opening one.
 #[test]

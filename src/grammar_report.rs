@@ -6,7 +6,7 @@ use super::*;
 pub enum GrammarMode {
     /// Refuse everything outside the supported equivalent instance-value subset.
     Exact,
-    /// Permit the existing constrained-output normalization and compilation.
+    /// Normalize the schema and report any observed changes during compilation.
     Approximate,
 }
 /// Scope of an observed operation's JSON Pointer.
@@ -17,7 +17,7 @@ pub enum GrammarIssueScope {
     /// The normalized schema, returned with approximate output.
     NormalizedSchema,
 }
-/// Observed operation, without claiming its global interaction is monotonic.
+/// Local effect of a change. Other constraints can offset its effect.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GrammarEffect {
     /// A condition is not enforced at this location.
@@ -270,17 +270,9 @@ fn required_shape(container: &Map<String, Value>) -> RequiredShape<'_> {
     RequiredShape::Other(value)
 }
 
-/// Diffs an input schema against its normalized form, emitting a
-/// [`GrammarIssue`] for every keyword the normalizer dropped, replaced, or
-/// otherwise changed the meaning of.
-///
-/// `required` is compared as a *set* of member names, not as an ordered
-/// array: the normalizer rewrites `required` into a sorted union, so a
-/// pure reorder (e.g. `["location","days"]` -> `["days","location"]`) is
-/// not reported. Array order carries no meaning for the `required`
-/// keyword per JSON Schema, so a reorder alone is not a semantic change
-/// and is intentionally silent here; `required_set_changed` fires only
-/// when the *membership* differs (an entry was added or removed).
+/// Record structural changes at their original JSON Pointers.
+/// A well-formed `required` array represents a set. Sorting its entries
+/// alone must not trigger `required_set_changed`.
 pub(super) fn normalization(
     schema: &Value,
     normalized: &Value,

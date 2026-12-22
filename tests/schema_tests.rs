@@ -1,5 +1,6 @@
 use llmserde_jsonschema::{
     gbnf_for as compile_with_mode, json_schema_for, normalize_for_constrained_output,
+    NormalizeError,
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -225,10 +226,6 @@ fn gbnf_for_compiles_any_of() {
     assert!(grammar.contains("integer"));
     assert!(grammar.contains(" | "));
 }
-
-// --- reference handling (audit stop-ship #6) ---
-
-use llmserde_jsonschema::NormalizeError;
 
 /// Inlining duplicates the referenced subtree at every use, so a binary
 /// reference DAG doubles in size per level. Depth 16 previously produced 7.1 MB
@@ -486,8 +483,6 @@ fn structural_accounting_keeps_reference_chain_recursion_bounded() {
         Err(llmserde_jsonschema::NormalizeError::BudgetExceeded { kind: "depth", .. })
     ));
 }
-
-// --- normalize_for_constrained_output_with_report ---
 
 #[test]
 fn report_issues_match_gbnf_for_input_schema_issues() {

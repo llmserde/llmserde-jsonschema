@@ -1,10 +1,6 @@
-//! Differential testing of `normalize_for_constrained_output`.
-//!
-//! Normalization exists to make a schema expressible in a provider's strict
-//! structured-output subset. It must not change which instances the schema
-//! accepts *within that subset* — and the only trustworthy way to check that is
-//! to run both schemas through an independent validator, not to compare the
-//! normalizer against itself.
+//! Validate instances against both the original and the projected schema
+//! with an independent JSON Schema implementation. Cases cover agreement
+//! within the supported subset and divergence for lossy projections.
 
 use llmserde_jsonschema::normalize_for_constrained_output;
 use serde_json::{json, Value};
